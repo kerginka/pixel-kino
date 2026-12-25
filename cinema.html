@@ -15,7 +15,8 @@ nav a{color:#ff924f;text-decoration:none;font-weight:700}nav a:hover{color:#fff}
 <footer><b>© 2026 Pixel Studio</b><button onclick="home()">Наверх ↑</button></footer>
 <dialog id="panel"><div class="row"><h2 id="heading"></h2><button class="circle" aria-label="Закрыть" onclick="panel.close()">✕</button></div><input type="search" id="query" placeholder="Фильм, сериал или серия"><div id="results"></div></dialog>
 <dialog id="player"><div class="row"><b id="now"></b><button class="circle" aria-label="Закрыть" onclick="player.close()">✕</button></div><video controls playsinline preload="none"></video><div id="error"></div></dialog><div role="status" id="notice" hidden></div>
-<script src="catalog.js?v=4"></script>
+<script src="vs-player.js"></script>
+<script src="catalog.js?v=5"></script>
 <script>
 const v=document.querySelector('video'),memory={};let e,timer
 function read(k){try{return localStorage.getItem(e.video+k)}catch{return memory[e.video+k]}}
@@ -24,19 +25,20 @@ function toast(s){notice.textContent=s;notice.hidden=false;clearTimeout(timer);t
 function refresh(){save.classList.toggle('on',read('saved')==='1');save.setAttribute('aria-pressed',save.classList.contains('on'));label.textContent=+read('pos')>3?'Продолжить':'Смотреть'}
 function bookmark(){write('saved',read('saved')==='1'?0:1);refresh();toast(read('saved')==='1'?'Добавлено в мой список':'Удалено из списка')}
 function kind(x){if(x.standalone)return 'Фильм';const series=episodes.filter(y=>!y.standalone&&y.title===x.title);return 'Серия '+(series.indexOf(x)+1)+' из '+series.length}
-function show(x){e=x;art.style.objectPosition=e.video==='bell.mp4'?'right bottom':'';art.src=e.video==='door.mp4'?'door-0.webp':e.video==='bell.mp4'?'bell-s1a.webp':e.poster;document.getElementById('title').textContent=e.title;subtitle.textContent=e.subtitle;meta.innerHTML=[e.year,e.genre,e.minutes+' мин',kind(e)].join('<i></i>');desc.textContent=e.description;refresh();strip.innerHTML='';e.chapters.forEach(([sec,name,img],i)=>{let b=document.createElement('button');b.className='card';b.innerHTML='<span class="thumb"><img alt="" src="'+img+'"><time>'+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+'</time></span><span class="num">'+String(i+1).padStart(2,'0')+'</span>'+name;b.onclick=()=>watch(sec);strip.append(b)});strip.scrollLeft=0;edges()}
+function show(x){e=x;art.style.objectPosition=e.video==='bell.mp4'?'right bottom':'';art.src=e.video==='door.mp4'?'door-0.webp':e.video==='bell.mp4'?'bell-s1a.webp':e.video==='vs-fhd.m3u8'?'vs-art.webp':e.poster;const tt=document.getElementById('title');tt.style.fontSize=e.video==='vs-fhd.m3u8'?'clamp(34px,5vw,78px)':'';tt.style.maxWidth=e.video==='vs-fhd.m3u8'?'11em':'';tt.style.lineHeight=e.video==='vs-fhd.m3u8'?'1.05':'';document.getElementById('title').textContent=e.title;subtitle.textContent=e.subtitle;meta.innerHTML=[e.year,e.genre,e.minutes+' мин',kind(e)+(e.video==='vs-fhd.m3u8'?' · 1080p':'')].join('<i></i>');desc.textContent=e.description;refresh();strip.innerHTML='';e.chapters.forEach(([sec,name,img],i)=>{let b=document.createElement('button');b.className='card';b.innerHTML='<span class="thumb"><img alt="" src="'+img+'"><time>'+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+'</time></span><span class="num">'+String(i+1).padStart(2,'0')+'</span>'+name;b.onclick=()=>watch(sec);strip.append(b)});strip.scrollLeft=0;edges()}
 function home(){show(episodes[episodes.length-1]);scrollTo({top:0,behavior:'smooth'});history.replaceState(null,'',location.href.split('#')[0])}
 function edges(){prev.disabled=strip.scrollLeft<2;next.disabled=strip.scrollLeft+strip.clientWidth>=strip.scrollWidth-2}
 strip.onscroll=window.onresize=edges
 function slide(n){strip.scrollBy({left:n*(strip.firstChild.offsetWidth+18),behavior:'smooth'})}
-function watch(s=+read('pos')||0){now.textContent=e.title+' • '+e.subtitle;document.getElementById('error').textContent='';player.showModal();v.src=e.video;v.currentTime=s;v.play().catch(()=>{})}
+function watch(s=+read('pos')||0){endStream();now.textContent=e.title+' • '+e.subtitle;document.getElementById('error').textContent='';player.showModal();v.replaceChildren();if(e.video==='vs-fhd.m3u8'){const tr=document.createElement('track');tr.kind='subtitles';tr.srclang='ru';tr.label='Русский';tr.src='vs-ru.vtt';v.append(tr);playFullHD(v,e.video,s);return}v.src=e.video;v.currentTime=s;v.play().catch(()=>{})}
 v.onerror=()=>document.getElementById('error').textContent='Видео недоступно. Проверьте подключение и обновите страницу.'
 v.ontimeupdate=()=>{if(v.currentTime>0)write('pos',v.duration-v.currentTime<3?0:v.currentTime)}
-player.onclose=()=>{v.pause();refresh()}
+player.onclose=()=>{v.pause();endStream();refresh()}
 function list(mode){heading.textContent=mode;query.hidden=mode!=='Поиск';query.value='';query.oninput=()=>{results.innerHTML='';episodes.forEach((x,i)=>{if(mode==='Мой список'&&(()=>{let old=e;e=x;let ok=read('saved');e=old;return ok!=='1'})())return;if(!(x.title+' '+x.subtitle).toLowerCase().includes(query.value.trim().toLowerCase()))return;let b=document.createElement('button');b.className='item';b.innerHTML='<img alt="" src="'+x.poster+'"><span><b>'+x.title+'</b><small>'+x.subtitle+' · '+kind(x)+'</small></span>';b.onclick=()=>{panel.close();show(x);location.hash=x.standalone?'ivan-hub':i+1;scrollTo(0,0)};results.append(b)});if(!results.children.length)results.textContent=mode==='Мой список'?'Нажмите на закладку рядом с кнопкой просмотра, чтобы сохранить фильм или серию.':'Ничего не найдено'};query.oninput();panel.showModal();if(!query.hidden)query.focus()}
 async function shareFilm(){if(location.protocol==='file:')return toast('Ссылка появится после публикации сайта');let url=location.href.split('#')[0]+'#'+(e.standalone?'ivan-hub':episodes.indexOf(e)+1);try{if(navigator.share)await navigator.share({title:e.title,url});else{await navigator.clipboard.writeText(url);toast('Ссылка скопирована')}}catch(err){if(err.name!=='AbortError')prompt('Ссылка',url)}}
 window.onhashchange=()=>show((location.hash==='#ivan-hub'?episodes.find(x=>x.video==='ivan-hub.mp4'):episodes[Number(location.hash.slice(1))-1])||episodes[episodes.length-1]);onhashchange()
 </script></html>
+
 
 
 
